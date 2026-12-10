@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:lottie/lottie.dart';
@@ -75,10 +75,9 @@ Future<void> _requestTrackingPermission() async {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // iOS için ATT (App Tracking Transparency) izni iste
-  if (Platform.isIOS) {
-    await _requestTrackingPermission();
-  }
+  // Not: ATT izni artık ilk ekran çizildikten sonra SplashWrapper içinde
+  // isteniyor. runApp'tan önce istenirse iOS 15+ diyaloğu göstermeden
+  // notDetermined döndürebiliyor.
 
   // Easy Localization'ı başlat
   await EasyLocalization.ensureInitialized();
@@ -96,6 +95,9 @@ void main() async {
   // SoundManager ayarlarını yükle
   await SoundManager.loadSettings();
 
+  // Efekt seslerini önceden yükle (beklemeden)
+  SoundManager.preload();
+
   // Başlangıç dilini al
   final settingsService = SettingsService();
   final initialLocale = Locale(settingsService.language);
@@ -111,15 +113,19 @@ void main() async {
 
 class MainApp extends StatelessWidget {
   const MainApp({
-    Key? key,
-  }) : super(key: key);
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Ants And Bugs',
-      localizationsDelegates: context.localizationDelegates,
+      localizationsDelegates: [
+        ...context.localizationDelegates,
+        // material_ui widget'ları için TR/EN Material & Cupertino çevirileri
+        ...GlobalMaterialLocalizations.delegates,
+      ],
       supportedLocales: context.supportedLocales,
       locale: context.locale,
       navigatorObservers: const [], // Analytics observer geçici olarak devre dışı
@@ -156,7 +162,7 @@ class MainApp extends StatelessWidget {
 
 // Splash wrapper - ilk açılışta nickname kontrolü yapar
 class SplashWrapper extends StatefulWidget {
-  const SplashWrapper({Key? key}) : super(key: key);
+  const SplashWrapper({super.key});
 
   @override
   State<SplashWrapper> createState() => _SplashWrapperState();
@@ -171,12 +177,21 @@ class _SplashWrapperState extends State<SplashWrapper> {
   void initState() {
     super.initState();
     _checkNicknameRequirement();
+
+    // iOS için ATT (App Tracking Transparency) izni: uygulama görünür ve aktif
+    // olduktan sonra istenmeli, aksi halde sistem diyaloğu gösterilmez.
+    if (Platform.isIOS) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _requestTrackingPermission();
+      });
+    }
   }
 
   Future<void> _checkNicknameRequirement() async {
     final isFirstLaunch = await _firestoreService.isFirstLaunch();
     final nickname = await _firestoreService.getNickname();
 
+    if (!mounted) return;
     setState(() {
       _needsNickname = isFirstLaunch || nickname == null;
       _isLoading = false;
@@ -212,7 +227,7 @@ class _SplashWrapperState extends State<SplashWrapper> {
 
 // Ana ekran
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({Key? key}) : super(key: key);
+  const HomeScreen({super.key});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -302,7 +317,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: Colors.white.withOpacity(0.5),
+                color: Colors.white.withValues(alpha: 0.5),
                 width: 2,
               ),
             ),
@@ -425,10 +440,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.25),
+                          color: Colors.white.withValues(alpha: 0.25),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: Colors.white.withOpacity(0.5),
+                            color: Colors.white.withValues(alpha: 0.5),
                             width: 2,
                           ),
                         ),
@@ -464,10 +479,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           vertical: 16,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.3),
+                          color: Colors.black.withValues(alpha: 0.3),
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(
-                            color: Colors.white.withOpacity(0.4),
+                            color: Colors.white.withValues(alpha: 0.4),
                             width: 2,
                           ),
                         ),
@@ -535,10 +550,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.15),
+                        color: Colors.white.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: Colors.white.withOpacity(0.3),
+                          color: Colors.white.withValues(alpha: 0.3),
                           width: 1,
                         ),
                       ),
@@ -580,10 +595,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               vertical: 8,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.orange.withOpacity(0.25),
+                              color: Colors.orange.withValues(alpha: 0.25),
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: Colors.orange.withOpacity(0.6),
+                                color: Colors.orange.withValues(alpha: 0.6),
                                 width: 1.5,
                               ),
                             ),
@@ -608,7 +623,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         Shadow(
                                           offset: const Offset(0, 1),
                                           blurRadius: 2,
-                                          color: Colors.black.withOpacity(0.3),
+                                          color: Colors.black.withValues(alpha: 0.3),
                                         ),
                                       ],
                                     ),
@@ -640,10 +655,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.white,
                           side: BorderSide(
-                            color: Colors.white.withOpacity(0.5),
+                            color: Colors.white.withValues(alpha: 0.5),
                             width: 1.5,
                           ),
-                          backgroundColor: Colors.white.withOpacity(0.1),
+                          backgroundColor: Colors.white.withValues(alpha: 0.1),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 10,
@@ -676,7 +691,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           backgroundColor: const Color(0xFF2E8B57),
                           foregroundColor: Colors.white,
                           elevation: 8,
-                          shadowColor: Colors.black.withOpacity(0.3),
+                          shadowColor: Colors.black.withValues(alpha: 0.3),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(20),
                           ),
@@ -785,7 +800,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         backgroundColor: color,
         foregroundColor: Colors.white,
         elevation: 6,
-        shadowColor: Colors.black.withOpacity(0.3),
+        shadowColor: Colors.black.withValues(alpha: 0.3),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
         ),
@@ -815,7 +830,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
 // Oyun ekranı
 class GameScreen extends StatefulWidget {
-  const GameScreen({Key? key}) : super(key: key);
+  const GameScreen({super.key});
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -829,16 +844,21 @@ class _GameScreenState extends State<GameScreen> {
     super.initState();
     game = GameController();
     game.setContext(context);
-  }
 
-  @override
-  Widget build(BuildContext context) {
+    // Oyun sırasında yatay moda da izin ver (her build'de değil, bir kez)
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
       DeviceOrientation.portraitDown,
       DeviceOrientation.landscapeLeft,
       DeviceOrientation.landscapeRight,
     ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Çentik/ada boşluklarını oyuna aktar; render sırasında MediaQuery'ye
+    // erişilmesin.
+    game.safePadding = MediaQuery.paddingOf(context);
 
     return GameWidget(game: game);
   }
@@ -854,7 +874,7 @@ class _GameScreenState extends State<GameScreen> {
 
 // Score board ekranı
 class ScoreBoardScreen extends StatefulWidget {
-  const ScoreBoardScreen({Key? key}) : super(key: key);
+  const ScoreBoardScreen({super.key});
 
   @override
   State<ScoreBoardScreen> createState() => _ScoreBoardScreenState();
@@ -880,6 +900,7 @@ class _ScoreBoardScreenState extends State<ScoreBoardScreen> {
 
     try {
       final scores = await _firestoreService.getTopScores();
+      if (!mounted) return;
       setState(() {
         _topScores = scores;
         _isLoading = false;
@@ -888,6 +909,7 @@ class _ScoreBoardScreenState extends State<ScoreBoardScreen> {
       if (kDebugMode) {
         print('Error loading top scores: $e');
       }
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
       });
@@ -921,7 +943,7 @@ class _ScoreBoardScreenState extends State<ScoreBoardScreen> {
                       Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.2),
+                          color: Colors.white.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Icon(
@@ -997,7 +1019,7 @@ class _ScoreBoardScreenState extends State<ScoreBoardScreen> {
                                             boxShadow: [
                                               BoxShadow(
                                                 color: Colors.black
-                                                    .withOpacity(0.05),
+                                                    .withValues(alpha: 0.05),
                                                 blurRadius: 8,
                                                 offset: const Offset(0, 2),
                                               ),
@@ -1085,8 +1107,8 @@ class _ScoreBoardScreenState extends State<ScoreBoardScreen> {
                                                                   BoxDecoration(
                                                                 color: const Color(
                                                                         0xFFFFB020)
-                                                                    .withOpacity(
-                                                                        0.1),
+                                                                    .withValues(
+                                                                        alpha: 0.1),
                                                                 borderRadius:
                                                                     BorderRadius
                                                                         .circular(
@@ -1159,7 +1181,7 @@ class _ScoreBoardScreenState extends State<ScoreBoardScreen> {
                       backgroundColor: const Color(0xFF2E8B57),
                       foregroundColor: Colors.white,
                       elevation: 8,
-                      shadowColor: Colors.black.withOpacity(0.3),
+                      shadowColor: Colors.black.withValues(alpha: 0.3),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(25)),
                     ),
@@ -1225,9 +1247,9 @@ class _InstructionItem extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.2),
+            color: Colors.white.withValues(alpha: 0.2),
             borderRadius: BorderRadius.circular(50),
-            border: Border.all(color: Colors.white.withOpacity(0.4), width: 1),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.4), width: 1),
           ),
           child: Icon(icon, size: 24, color: Colors.white),
         ),
@@ -1257,9 +1279,9 @@ class _PowerUpItem extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.2),
+        color: Colors.white.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white.withOpacity(0.3), width: 1),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.3), width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'analytics_service.dart';
 
 class BannerAdWidget extends StatefulWidget {
-  const BannerAdWidget({Key? key, required this.adUnitId}) : super(key: key);
+  const BannerAdWidget({super.key, required this.adUnitId});
 
   final String adUnitId;
 
@@ -29,6 +29,8 @@ class _BannerAdWidgetState extends State<BannerAdWidget> {
       request: const AdRequest(),
       listener: BannerAdListener(
         onAdLoaded: (ad) {
+          // Widget kapandıysa reklam zaten dispose() içinde temizlendi.
+          if (!mounted) return;
           setState(() {
             _isAdLoaded = true;
           });
@@ -38,15 +40,18 @@ class _BannerAdWidgetState extends State<BannerAdWidget> {
           );
         },
         onAdFailedToLoad: (ad, error) {
-          setState(() {
-            _isAdLoaded = false;
-          });
+          ad.dispose();
+          _bannerAd = null;
+          if (mounted) {
+            setState(() {
+              _isAdLoaded = false;
+            });
+          }
           _analytics.logAdLoadError(
             adType: 'banner',
             adUnitId: widget.adUnitId,
             errorMessage: error.message,
           );
-          ad.dispose();
         },
         onAdOpened: (ad) {
           _analytics.logAdClicked(
@@ -73,10 +78,10 @@ class _BannerAdWidgetState extends State<BannerAdWidget> {
       height: 50, // AdMob standart banner yüksekliği
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.2),
+        color: Colors.black.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: Colors.white.withOpacity(0.3),
+          color: Colors.white.withValues(alpha: 0.3),
           width: 1,
         ),
       ),
@@ -87,7 +92,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget> {
             )
           : Container(
               decoration: BoxDecoration(
-                color: Colors.grey.withOpacity(0.3),
+                color: Colors.grey.withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(7),
               ),
               child: const Center(

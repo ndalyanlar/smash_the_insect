@@ -28,7 +28,8 @@ class SettingsService {
 
     _soundEnabled = prefs.getBool(_soundEnabledKey) ?? true;
     _musicEnabled = prefs.getBool(_musicEnabledKey) ?? true;
-    _language = prefs.getString(_languageKey) ?? 'en';
+    // Kayıtlı dil yoksa cihaz diline göre belirlenen varsayılanı koru.
+    _language = prefs.getString(_languageKey) ?? _language;
   }
 
   // Ses ayarını kaydet

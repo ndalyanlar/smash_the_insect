@@ -7,16 +7,29 @@ class FirestoreService {
   factory FirestoreService() => _instance;
   FirestoreService._internal();
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  // İlk kullanımda alınır; Firebase başlatılmadan önce (ör. testlerde)
+  // servis oluşturulduğunda hata vermez.
+  late final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final String _nicknameKey = 'user_nickname';
   final String _highScoreKey = 'user_high_score';
 
   /// Check if a nickname already exists in Firestore
+  ///
+  /// Skorlar küçük harfli takma ad belge kimliğiyle saklanıyor, ancak
+  /// `nickname` alanı orijinal yazımla tutuluyor. Önceki sorgu küçük harfle
+  /// alan eşleştirdiği için "Ali" varken "ali" alınabiliyor ve iki kullanıcı
+  /// aynı skor belgesini paylaşıyordu. Bu yüzden belge kimliği kontrol edilir.
   Future<bool> checkNicknameExists(String nickname) async {
     try {
+      final doc = await _firestore
+          .collection('users')
+          .doc(nickname.toLowerCase())
+          .get();
+      if (doc.exists) return true;
+
       final querySnapshot = await _firestore
           .collection('users')
-          .where('nickname', isEqualTo: nickname.toLowerCase())
+          .where('nickname', isEqualTo: nickname)
           .limit(1)
           .get();
 
@@ -65,7 +78,8 @@ class FirestoreService {
 
       if (userDoc.exists) {
         // Update existing user's high score if current score is higher
-        final currentHighScore = userDoc.data()?['high_score'] as int? ?? 0;
+        final currentHighScore =
+            (userDoc.data()?['high_score'] as num?)?.toInt() ?? 0;
         if (score > currentHighScore) {
           await userDocRef.update({
             'high_score': score,
@@ -131,11 +145,13 @@ class FirestoreService {
 
       return querySnapshot.docs.map((doc) {
         final data = doc.data();
+        // Sayısal alanlar Firestore'da int ya da double gelebilir; tek bir
+        // `as double` hatası tüm skor tablosunu boş gösteriyordu.
         return {
           'nickname': data['nickname'] ?? 'Unknown',
-          'high_score': data['high_score'] ?? 0,
-          'level': data['level'] ?? 1,
-          'game_time': (data['game_time'] ?? 0.0) as double,
+          'high_score': (data['high_score'] as num?)?.toInt() ?? 0,
+          'level': (data['level'] as num?)?.toInt() ?? 1,
+          'game_time': (data['game_time'] as num?)?.toDouble() ?? 0.0,
         };
       }).toList();
     } catch (e) {

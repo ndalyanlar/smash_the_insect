@@ -1,6 +1,6 @@
 import 'package:flame/components.dart';
 import 'package:flame/events.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:smash_the_insect/Components/Util/state.dart';
 import '../game_controller.dart';
 
@@ -11,7 +11,7 @@ class PauseMenu extends Component with HasGameReference<GameController> {
   late Rect _mainMenuButtonRect;
 
   bool _isVisible = false;
-  final Color _backgroundColor = Colors.black.withOpacity(0.7);
+  final Color _backgroundColor = Colors.black.withValues(alpha: 0.7);
   final Color _buttonColor = const Color(0xFF4CAF50);
 
   @override

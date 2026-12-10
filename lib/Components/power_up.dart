@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'package:flame/components.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../game_controller.dart';
 import 'Util/knows_game_size.dart';
 import 'Util/state.dart';
@@ -306,6 +306,15 @@ class PowerUpManager extends Component with KnowsGameSize {
         print("❌ PowerUp spawn başarısız (rastgele)");
       }
     }
+  }
+
+  // Ekrandaki tüm power-up'ları kaldır (yeniden başlatma / ana menü)
+  void clearPowerUps() {
+    for (final powerUp in powerUps) {
+      powerUp.removeFromParent();
+    }
+    powerUps.clear();
+    _spawnAttempts = 0;
   }
 
   // _getSpriteForType artık gerekli değil - render'da manuel çiziyoruz

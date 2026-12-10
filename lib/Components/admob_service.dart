@@ -117,8 +117,11 @@ class AdMobService {
 
   // Interstitial Ad gösterimi
   void showInterstitialAd() {
-    if (_interstitialAd != null && _isInterstitialAdLoaded) {
-      _interstitialAd!.fullScreenContentCallback = FullScreenContentCallback(
+    final ad = _interstitialAd;
+    if (ad != null && _isInterstitialAdLoaded) {
+      // Gösterim başladı: ikinci bir çağrı aynı reklamı tekrar göstermesin.
+      _isInterstitialAdLoaded = false;
+      ad.fullScreenContentCallback = FullScreenContentCallback(
         onAdShowedFullScreenContent: (ad) {
           _analytics.logAdShown(
             adType: 'interstitial',
@@ -141,9 +144,11 @@ class AdMobService {
             adUnitId: _interstitialAdUnitId,
             errorMessage: error.message,
           );
+          // Bir sonraki oyun sonu için yeniden yükle
+          loadInterstitialAd();
         },
       );
-      _interstitialAd!.show();
+      ad.show();
     }
   }
 
@@ -170,10 +175,18 @@ class AdMobService {
     );
   }
 
-  // Rewarded Ad gösterimi
-  void showRewardedAd({required Function(RewardItem) onRewarded}) {
-    if (_rewardedAd != null && _isRewardedAdLoaded) {
-      _rewardedAd!.fullScreenContentCallback = FullScreenContentCallback(
+  // Rewarded Ad gösterimi.
+  // [onClosed] reklam kapandığında veya gösterilemediğinde çağrılır; oyun
+  // ancak reklam ekrandan kalktıktan sonra devam ettirilmelidir.
+  // Reklam gösterilmeye başladıysa true döner.
+  bool showRewardedAd({
+    required void Function(RewardItem) onRewarded,
+    VoidCallback? onClosed,
+  }) {
+    final ad = _rewardedAd;
+    if (ad != null && _isRewardedAdLoaded) {
+      _isRewardedAdLoaded = false;
+      ad.fullScreenContentCallback = FullScreenContentCallback(
         onAdShowedFullScreenContent: (ad) {
           if (kDebugMode) {
             print('Rewarded ad showed full screen content');
@@ -183,6 +196,7 @@ class AdMobService {
           ad.dispose();
           _rewardedAd = null;
           _isRewardedAdLoaded = false;
+          onClosed?.call();
           // Yeni rewarded ad yükle
           loadRewardedAd();
         },
@@ -193,16 +207,20 @@ class AdMobService {
           if (kDebugMode) {
             print('Rewarded ad failed to show: $error');
           }
+          onClosed?.call();
+          loadRewardedAd();
         },
       );
 
-      _rewardedAd!.show(onUserEarnedReward: (ad, reward) {
+      ad.show(onUserEarnedReward: (ad, reward) {
         if (kDebugMode) {
           print('User earned reward: ${reward.amount} ${reward.type}');
         }
         onRewarded(reward);
       });
+      return true;
     }
+    return false;
   }
 
   // Tüm reklamları dispose et

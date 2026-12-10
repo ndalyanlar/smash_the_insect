@@ -1,6 +1,6 @@
 import 'dart:math';
 import 'package:flame/components.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ParticleEffect extends Component {
   final Vector2 position;
@@ -82,7 +82,7 @@ class Particle extends CircleComponent {
 
     // Opacity'yi yaşam süresine göre ayarla
     final lifeRatio = life / maxLife;
-    paint.color = paint.color.withOpacity(lifeRatio);
+    paint.color = paint.color.withValues(alpha: lifeRatio);
 
     // Yavaşlama efekti
     velocity *= 0.98;
@@ -93,9 +93,8 @@ class Particle extends CircleComponent {
 }
 
 class ExplosionEffect extends ParticleEffect {
-  ExplosionEffect({required Vector2 position})
+  ExplosionEffect({required super.position})
       : super(
-          position: position,
           color: const Color(0xFFFF6B35),
           particleCount: 12,
           spread: 150.0,
@@ -103,9 +102,8 @@ class ExplosionEffect extends ParticleEffect {
 }
 
 class HitEffect extends ParticleEffect {
-  HitEffect({required Vector2 position})
+  HitEffect({required super.position})
       : super(
-          position: position,
           color: const Color(0xFFFFD700),
           particleCount: 6,
           spread: 80.0,
@@ -113,9 +111,8 @@ class HitEffect extends ParticleEffect {
 }
 
 class HealEffect extends ParticleEffect {
-  HealEffect({required Vector2 position})
+  HealEffect({required super.position})
       : super(
-          position: position,
           color: const Color(0xFF00FF7F),
           particleCount: 8,
           spread: 60.0,

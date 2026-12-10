@@ -1,6 +1,6 @@
 import 'dart:math';
 import 'package:flame/components.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class BloodEffect extends PositionComponent {
   final Vector2 _startPosition;
@@ -87,13 +87,13 @@ class _BloodParticle {
 
     // Alpha değerini güncelle
     final alpha = (1.0 - (_currentLife / lifeTime)).clamp(0.0, 1.0);
-    _paint.color = color.withOpacity(alpha);
+    _paint.color = color.withValues(alpha: alpha);
 
     return _currentLife >= lifeTime;
   }
 
   void render(Canvas canvas) {
-    if (_paint.color.opacity > 0) {
+    if (_paint.color.a > 0) {
       // Kan damlası şekli (oval)
       final rect = Rect.fromCenter(
         center: position.toOffset(),
@@ -103,7 +103,7 @@ class _BloodParticle {
 
       // Kan damlası gölgesi
       final shadowPaint = Paint()
-        ..color = Colors.black.withOpacity(_paint.color.opacity * 0.3)
+        ..color = Colors.black.withValues(alpha: _paint.color.a * 0.3)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
 
       canvas.drawOval(
@@ -120,7 +120,7 @@ class _BloodParticle {
 
       // Kan damlası parlaklığı
       final highlightPaint = Paint()
-        ..color = Colors.white.withOpacity(_paint.color.opacity * 0.4);
+        ..color = Colors.white.withValues(alpha: _paint.color.a * 0.4);
 
       canvas.drawOval(
         Rect.fromCenter(
