@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'package:flame/components.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../game_controller.dart';
 import 'Util/knows_game_size.dart';
 
@@ -24,12 +24,12 @@ class Enemy extends SpriteComponent with KnowsGameSize {
 
   Enemy({
     required this.gameController,
-    Sprite? sprite,
-    Vector2? position,
-    Vector2? size,
+    super.sprite,
+    super.position,
+    super.size,
     this.isComboEnemy = false,
     this.comboMultiplier = 1,
-  }) : super(sprite: sprite, position: position, size: size) {
+  }) {
     anchor = Anchor.center;
 
     // Kombo düşman ise daha büyük ve yavaş olacak

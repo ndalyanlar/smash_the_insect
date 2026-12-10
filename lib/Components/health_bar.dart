@@ -1,6 +1,6 @@
 import 'dart:math';
 import 'package:flame/components.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../game_controller.dart';
 
 class HealthBar extends Component {
@@ -33,7 +33,7 @@ class HealthBar extends Component {
 
     // Arka plan barı
     final backgroundPaint = Paint()
-      ..color = Colors.black.withOpacity(0.5)
+      ..color = Colors.black.withValues(alpha: 0.5)
       ..style = PaintingStyle.fill;
 
     final backgroundRect = RRect.fromRectAndRadius(
@@ -44,7 +44,7 @@ class HealthBar extends Component {
 
     // Kenarlık
     final borderPaint = Paint()
-      ..color = Colors.white.withOpacity(0.3)
+      ..color = Colors.white.withValues(alpha: 0.3)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
 
@@ -68,7 +68,7 @@ class HealthBar extends Component {
         final pulseIntensity =
             (sin(gameController.pulseAnimationValue * 3) + 1) / 2;
         final glowPaint = Paint()
-          ..color = healthColor.withOpacity(pulseIntensity * 0.5)
+          ..color = healthColor.withValues(alpha: pulseIntensity * 0.5)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
 
         final glowRect = RRect.fromRectAndRadius(
@@ -89,7 +89,7 @@ class HealthBar extends Component {
           Shadow(
             offset: const Offset(1, 1),
             blurRadius: 3,
-            color: Colors.black.withOpacity(0.8),
+            color: Colors.black.withValues(alpha: 0.8),
           ),
         ],
       ),

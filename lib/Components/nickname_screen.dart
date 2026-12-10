@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:smash_the_insect/generated/locale_keys.g.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'firestore_service.dart';
@@ -7,9 +7,9 @@ class NicknameScreen extends StatefulWidget {
   final VoidCallback onNicknameSet;
 
   const NicknameScreen({
-    Key? key,
+    super.key,
     required this.onNicknameSet,
-  }) : super(key: key);
+  });
 
   @override
   State<NicknameScreen> createState() => _NicknameScreenState();
@@ -28,7 +28,8 @@ class _NicknameScreenState extends State<NicknameScreen> {
     super.dispose();
   }
 
-  void _validateAndSubmit() async {
+  Future<void> _validateAndSubmit() async {
+    if (_isChecking) return; // Çift gönderimi engelle
     if (_formKey.currentState!.validate()) {
       setState(() {
         _isChecking = true;
@@ -39,6 +40,7 @@ class _NicknameScreenState extends State<NicknameScreen> {
 
       // Check if nickname already exists
       final exists = await _firestoreService.checkNicknameExists(nickname);
+      if (!mounted) return;
 
       if (exists) {
         setState(() {
@@ -53,6 +55,7 @@ class _NicknameScreenState extends State<NicknameScreen> {
 
       // Mark first launch as complete
       await _firestoreService.markFirstLaunchComplete();
+      if (!mounted) return;
 
       setState(() {
         _isChecking = false;
@@ -99,15 +102,15 @@ class _NicknameScreenState extends State<NicknameScreen> {
                 Container(
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.2),
+                    color: Colors.white.withValues(alpha: 0.2),
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: Colors.white.withOpacity(0.3),
+                      color: Colors.white.withValues(alpha: 0.3),
                       width: 3,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.2),
+                        color: Colors.black.withValues(alpha: 0.2),
                         blurRadius: 20,
                         spreadRadius: 5,
                       ),
@@ -150,15 +153,15 @@ class _NicknameScreenState extends State<NicknameScreen> {
                       // Nickname input
                       Container(
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.15),
+                          color: Colors.white.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: Colors.white.withOpacity(0.3),
+                            color: Colors.white.withValues(alpha: 0.3),
                             width: 2,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.2),
+                              color: Colors.black.withValues(alpha: 0.2),
                               blurRadius: 10,
                               spreadRadius: 2,
                             ),
@@ -169,7 +172,7 @@ class _NicknameScreenState extends State<NicknameScreen> {
                           decoration: InputDecoration(
                             hintText: LocaleKeys.nickname_placeholder.tr(),
                             hintStyle: TextStyle(
-                              color: Colors.white.withOpacity(0.7),
+                              color: Colors.white.withValues(alpha: 0.7),
                             ),
                             prefixIcon: const Icon(
                               Icons.person,
@@ -197,10 +200,10 @@ class _NicknameScreenState extends State<NicknameScreen> {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: Colors.red.withOpacity(0.2),
+                            color: Colors.red.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: Colors.red.withOpacity(0.5),
+                              color: Colors.red.withValues(alpha: 0.5),
                               width: 1,
                             ),
                           ),
@@ -239,7 +242,7 @@ class _NicknameScreenState extends State<NicknameScreen> {
                             backgroundColor: const Color(0xFF2E8B57),
                             foregroundColor: Colors.white,
                             elevation: 8,
-                            shadowColor: Colors.black.withOpacity(0.3),
+                            shadowColor: Colors.black.withValues(alpha: 0.3),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(30),
                             ),

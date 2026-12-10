@@ -1,5 +1,5 @@
 import 'package:flame/components.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../game_controller.dart';
 import 'Util/knows_game_size.dart';
 
@@ -9,10 +9,10 @@ class LottieEnemy extends SpriteComponent with KnowsGameSize {
 
   LottieEnemy(
     this.gameController, {
-    Sprite? sprite,
-    Vector2? position,
-    Vector2? size,
-  }) : super(sprite: sprite, position: position, size: size) {
+    super.sprite,
+    super.position,
+    super.size,
+  }) {
     anchor = Anchor.center;
   }
 

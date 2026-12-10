@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:smash_the_insect/generated/locale_keys.g.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'shop_service.dart';
 import 'analytics_service.dart';
 
 class ShopScreen extends StatefulWidget {
-  const ShopScreen({Key? key}) : super(key: key);
+  const ShopScreen({super.key});
 
   @override
   State<ShopScreen> createState() => _ShopScreenState();
@@ -20,6 +20,8 @@ class _ShopScreenState extends State<ShopScreen> {
   String _selectedEnemy = '';
   List<String> _purchasedCakes = [];
   List<String> _purchasedEnemies = [];
+  // Satın alma/seçim sürerken ikinci dokunuşu engelle (çift harcama)
+  bool _isBusy = false;
 
   @override
   void initState() {
@@ -38,6 +40,7 @@ class _ShopScreenState extends State<ShopScreen> {
     final purchasedCakes = await _shopService.getPurchasedCakes();
     final purchasedEnemies = await _shopService.getPurchasedEnemies();
 
+    if (!mounted) return;
     setState(() {
       _coins = coins;
       _selectedCake = selectedCake;
@@ -47,7 +50,29 @@ class _ShopScreenState extends State<ShopScreen> {
     });
   }
 
-  Future<void> _purchaseCake(String cakeId, int price) async {
+  Future<void> _purchaseCake(String cakeId, int price) =>
+      _runExclusive(() => _doPurchaseCake(cakeId, price));
+
+  Future<void> _selectCake(String cakeId) =>
+      _runExclusive(() => _doSelectCake(cakeId));
+
+  Future<void> _purchaseEnemy(String enemyId, int price) =>
+      _runExclusive(() => _doPurchaseEnemy(enemyId, price));
+
+  Future<void> _selectEnemy(String enemyId) =>
+      _runExclusive(() => _doSelectEnemy(enemyId));
+
+  Future<void> _runExclusive(Future<void> Function() action) async {
+    if (_isBusy) return;
+    _isBusy = true;
+    try {
+      await action();
+    } finally {
+      _isBusy = false;
+    }
+  }
+
+  Future<void> _doPurchaseCake(String cakeId, int price) async {
     if (_coins >= price) {
       final success = await _shopService.spendCoins(price);
       if (success) {
@@ -86,7 +111,7 @@ class _ShopScreenState extends State<ShopScreen> {
     }
   }
 
-  Future<void> _selectCake(String cakeId) async {
+  Future<void> _doSelectCake(String cakeId) async {
     if (await _shopService.isCakePurchased(cakeId)) {
       await _shopService.setSelectedCake(cakeId);
       
@@ -99,7 +124,7 @@ class _ShopScreenState extends State<ShopScreen> {
     }
   }
 
-  Future<void> _purchaseEnemy(String enemyId, int price) async {
+  Future<void> _doPurchaseEnemy(String enemyId, int price) async {
     if (_coins >= price) {
       final success = await _shopService.spendCoins(price);
       if (success) {
@@ -138,7 +163,7 @@ class _ShopScreenState extends State<ShopScreen> {
     }
   }
 
-  Future<void> _selectEnemy(String enemyId) async {
+  Future<void> _doSelectEnemy(String enemyId) async {
     if (await _shopService.isEnemyPurchased(enemyId)) {
       await _shopService.setSelectedEnemy(enemyId);
       
@@ -196,7 +221,7 @@ class _ShopScreenState extends State<ShopScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                       decoration: BoxDecoration(
-                        color: Colors.amber.withOpacity(0.3),
+                        color: Colors.amber.withValues(alpha: 0.3),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(color: Colors.amber, width: 2),
                       ),
@@ -224,10 +249,10 @@ class _ShopScreenState extends State<ShopScreen> {
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: BoxDecoration(
-                  color: Colors.blue.withOpacity(0.2),
+                  color: Colors.blue.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: Colors.blue.withOpacity(0.5),
+                    color: Colors.blue.withValues(alpha: 0.5),
                     width: 1.5,
                   ),
                 ),
@@ -369,13 +394,13 @@ class _ShopScreenState extends State<ShopScreen> {
       child: Container(
         decoration: BoxDecoration(
           color: isSelected 
-              ? Colors.white.withOpacity(0.2)
-              : Colors.black.withOpacity(0.3),
+              ? Colors.white.withValues(alpha: 0.2)
+              : Colors.black.withValues(alpha: 0.3),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isSelected 
                 ? Colors.amber 
-                : Colors.white.withOpacity(0.3),
+                : Colors.white.withValues(alpha: 0.3),
             width: isSelected ? 3 : 2,
           ),
         ),
@@ -392,7 +417,7 @@ class _ShopScreenState extends State<ShopScreen> {
                 border: Border.all(color: Colors.white, width: 3),
                 boxShadow: [
                   BoxShadow(
-                    color: cake.color.withOpacity(0.5),
+                    color: cake.color.withValues(alpha: 0.5),
                     blurRadius: 10,
                     spreadRadius: 2,
                   ),
@@ -420,7 +445,7 @@ class _ShopScreenState extends State<ShopScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.amber.withOpacity(0.3),
+                  color: Colors.amber.withValues(alpha: 0.3),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -443,7 +468,7 @@ class _ShopScreenState extends State<ShopScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.green.withOpacity(0.3),
+                  color: Colors.green.withValues(alpha: 0.3),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -466,7 +491,7 @@ class _ShopScreenState extends State<ShopScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.blue.withOpacity(0.3),
+                  color: Colors.blue.withValues(alpha: 0.3),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
@@ -557,13 +582,13 @@ class _ShopScreenState extends State<ShopScreen> {
       child: Container(
         decoration: BoxDecoration(
           color: isSelected 
-              ? Colors.white.withOpacity(0.2)
-              : Colors.black.withOpacity(0.3),
+              ? Colors.white.withValues(alpha: 0.2)
+              : Colors.black.withValues(alpha: 0.3),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isSelected 
                 ? Colors.amber 
-                : Colors.white.withOpacity(0.3),
+                : Colors.white.withValues(alpha: 0.3),
             width: isSelected ? 3 : 2,
           ),
         ),
@@ -580,7 +605,7 @@ class _ShopScreenState extends State<ShopScreen> {
                 border: Border.all(color: Colors.white, width: 3),
                 boxShadow: [
                   BoxShadow(
-                    color: enemy.color.withOpacity(0.5),
+                    color: enemy.color.withValues(alpha: 0.5),
                     blurRadius: 10,
                     spreadRadius: 2,
                   ),
@@ -608,7 +633,7 @@ class _ShopScreenState extends State<ShopScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.amber.withOpacity(0.3),
+                  color: Colors.amber.withValues(alpha: 0.3),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -631,7 +656,7 @@ class _ShopScreenState extends State<ShopScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.green.withOpacity(0.3),
+                  color: Colors.green.withValues(alpha: 0.3),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -654,7 +679,7 @@ class _ShopScreenState extends State<ShopScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.blue.withOpacity(0.3),
+                  color: Colors.blue.withValues(alpha: 0.3),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(

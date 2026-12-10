@@ -2,140 +2,141 @@ import 'package:flame_audio/flame_audio.dart';
 import 'package:flutter/foundation.dart';
 import 'settings_service.dart';
 
+/// Oyun sesleri ve arka plan müziği.
+///
+/// Arka plan müziği için tek bir kalıcı [AudioPlayer] kullanılır ve tüm
+/// müzik işlemleri sıraya alınır. Önceki sürümde `start` çağrısı beklenmeyen
+/// bir `stop` ile yarışıyor, yeni oyuncu referansı `null`'a çekiliyor ve
+/// durdurulamayan, üst üste çalan müzikler oluşabiliyordu.
 class SoundManager {
   static final SettingsService _settings = SettingsService();
+
+  static const String _musicAsset = 'audio/background_sound.wav';
+  static const String _smashSound = 'smash.wav';
+
   static AudioPlayer? _backgroundMusicPlayer;
+  static bool _musicActive = false;
+
+  // Müzik işlemlerini sırayla çalıştırmak için zincir.
+  static Future<void> _musicQueue = Future<void>.value();
+
+  // Efekt sesleri için havuz: her dokunuşta yeni oyuncu yaratmak yerine
+  // sınırlı sayıda oyuncu yeniden kullanılır.
+  static Future<AudioPool>? _smashPool;
+
+  static Future<void> _enqueue(String label, Future<void> Function() op) {
+    final next = _musicQueue.then((_) => op()).catchError((Object e) {
+      if (kDebugMode) {
+        print('Background music $label error: $e');
+      }
+    });
+    _musicQueue = next;
+    return next;
+  }
+
+  static Future<AudioPool> _getSmashPool() {
+    final existing = _smashPool;
+    if (existing != null) return existing;
+
+    final created = FlameAudio.createPool(_smashSound, maxPlayers: 4);
+    _smashPool = created;
+    // Havuz oluşturulamadıysa bir sonraki denemede yeniden oluştur.
+    created.then((_) {}, onError: (Object _) {
+      if (identical(_smashPool, created)) _smashPool = null;
+    });
+    return created;
+  }
+
+  static Future<void> _playEffect(double volume) async {
+    if (!_settings.soundEnabled) return;
+    try {
+      final pool = await _getSmashPool();
+      await pool.start(volume: volume);
+    } catch (e) {
+      if (kDebugMode) {
+        print('Sound effect error: $e');
+      }
+    }
+  }
+
+  /// Efekt seslerini önceden yükler (ilk dokunuştaki gecikmeyi önler).
+  static Future<void> preload() async {
+    try {
+      await _getSmashPool();
+    } catch (e) {
+      if (kDebugMode) {
+        print('Sound preload error: $e');
+      }
+    }
+  }
 
   // Düşman öldürme sesi (smash.wav)
-  static Future<void> playSmashSound() async {
-    if (_settings.soundEnabled) {
-      try {
-        await FlameAudio.play('smash.wav', volume: 0.5);
-      } catch (e) {
-        if (kDebugMode) {
-          print('Smash sound error: $e');
-        }
-      }
-    }
-  }
+  static Future<void> playSmashSound() => _playEffect(0.5);
 
-  // Hasar alma sesi
-  static Future<void> playDamageSound() async {
-    if (_settings.soundEnabled) {
-      try {
-        // Hasar için hafif bir "thud" sesi (smash'in daha hafif versiyonu)
-        await FlameAudio.play('smash.wav', volume: 0.3);
-      } catch (e) {
-        if (kDebugMode) {
-          print('Damage sound error: $e');
-        }
-      }
-    }
-  }
+  // Hasar alma sesi (smash'in daha hafif versiyonu)
+  static Future<void> playDamageSound() => _playEffect(0.3);
 
-  // Arka plan müziği başlat
-  static Future<void> startBackgroundMusic() async {
-    if (kDebugMode) {
-      print('Attempting to start background music...');
-      print('Music enabled: ${_settings.musicEnabled}');
-    }
+  // Arka plan müziğini baştan başlat
+  static Future<void> startBackgroundMusic() {
+    return _enqueue('start', () async {
+      if (!_settings.musicEnabled) return;
 
-    if (_settings.musicEnabled) {
-      try {
-        stopBackgroundMusic(); // Önce mevcut müziği durdur
-
-        // AudioPlayer oluştur
-        _backgroundMusicPlayer = AudioPlayer();
-
-        // Ses dosyasını yükle ve çal - loop otomatik çalışmıyor, elle yapmalıyız
-        await _backgroundMusicPlayer!
-            .play(AssetSource('audio/background_sound.wav'));
-        await _backgroundMusicPlayer!.setReleaseMode(ReleaseMode.loop);
-        await _backgroundMusicPlayer!.setVolume(0.4);
-
-        if (kDebugMode) {
-          print('Background music started successfully with looping');
-        }
-      } catch (e) {
-        if (kDebugMode) {
-          print('Background music error: $e');
-        }
-      }
-    } else {
-      if (kDebugMode) {
-        print('Music is disabled in settings');
-      }
-    }
+      final player = _backgroundMusicPlayer ??= AudioPlayer();
+      await player.stop();
+      await player.setReleaseMode(ReleaseMode.loop);
+      await player.setVolume(0.4);
+      await player.play(AssetSource(_musicAsset));
+      _musicActive = true;
+    });
   }
 
   // Arka plan müziğini durdur
-  static Future<void> stopBackgroundMusic() async {
-    try {
-      if (_backgroundMusicPlayer != null) {
-        await _backgroundMusicPlayer!.stop();
-        _backgroundMusicPlayer = null;
-        if (kDebugMode) {
-          print('Background music stopped');
-        }
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        print('Stop background music error: $e');
-      }
-    }
+  static Future<void> stopBackgroundMusic() {
+    return _enqueue('stop', () async {
+      _musicActive = false;
+      await _backgroundMusicPlayer?.stop();
+    });
   }
 
   // Arka plan müziğini duraklat
-  static Future<void> pauseBackgroundMusic() async {
-    try {
-      if (_backgroundMusicPlayer != null) {
-        await _backgroundMusicPlayer!.pause();
-        if (kDebugMode) {
-          print('Background music paused');
-        }
+  static Future<void> pauseBackgroundMusic() {
+    return _enqueue('pause', () async {
+      final player = _backgroundMusicPlayer;
+      if (player != null && player.state == PlayerState.playing) {
+        await player.pause();
       }
-    } catch (e) {
-      if (kDebugMode) {
-        print('Pause background music error: $e');
-      }
-    }
+    });
   }
 
-  // Arka plan müziğini devam ettir
-  static Future<void> resumeBackgroundMusic() async {
-    if (_settings.musicEnabled) {
-      try {
-        if (_backgroundMusicPlayer != null) {
-          await _backgroundMusicPlayer!.resume();
-          if (kDebugMode) {
-            print('Background music resumed');
-          }
-        } else {
-          // Eğer müzik yoksa başlat
-          startBackgroundMusic();
-        }
-      } catch (e) {
-        if (kDebugMode) {
-          print('Resume background music error: $e');
-        }
+  // Arka plan müziğini devam ettir (çalmıyorsa başlat)
+  static Future<void> resumeBackgroundMusic() {
+    return _enqueue('resume', () async {
+      if (!_settings.musicEnabled) return;
+
+      final player = _backgroundMusicPlayer;
+      if (player != null && player.state == PlayerState.paused) {
+        await player.resume();
+        _musicActive = true;
+      } else if (player == null || player.state != PlayerState.playing) {
+        final p = _backgroundMusicPlayer ??= AudioPlayer();
+        await p.setReleaseMode(ReleaseMode.loop);
+        await p.setVolume(0.4);
+        await p.play(AssetSource(_musicAsset));
+        _musicActive = true;
       }
-    }
+    });
   }
 
   // Ayarlar değiştiğinde müziği güncelle
-  static Future<void> updateMusicSettings() async {
+  static Future<void> updateMusicSettings() {
     if (!_settings.musicEnabled) {
-      await stopBackgroundMusic();
-    } else {
-      // Eğer müzik kapalıysa ve açıldıysa başlat
-      if (_backgroundMusicPlayer == null) {
-        await startBackgroundMusic();
-      }
+      return stopBackgroundMusic();
     }
+    return resumeBackgroundMusic();
   }
 
   // Müzik durumunu kontrol et
-  static bool get isMusicPlaying => _backgroundMusicPlayer != null;
+  static bool get isMusicPlaying => _musicActive;
 
   // Ayarları yükle (başlangıç için)
   static Future<void> loadSettings() async {

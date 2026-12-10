@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:flame/components.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../game_controller.dart';
 import 'Util/knows_game_size.dart';
 
@@ -11,12 +11,11 @@ class Player extends SpriteComponent with KnowsGameSize {
   // isDead değişkenini tamamen kaldırdık
 
   Player({
-    Sprite? sprite,
-    Vector2? position,
-    Vector2? size,
+    super.sprite,
+    super.position,
+    super.size,
     GameController? gameController,
-  })  : gameController = gameController ?? GameController(),
-        super(sprite: sprite, position: position, size: size) {
+  })  : gameController = gameController ?? GameController() {
     anchor = Anchor.center;
   }
 
@@ -41,7 +40,7 @@ class Player extends SpriteComponent with KnowsGameSize {
     if (gameController.shieldActive) {
       // Dış glow efekti - nefes alıyor gibi
       final outerGlow = Paint()
-        ..color = Colors.cyan.withOpacity(0.3 * pulse)
+        ..color = Colors.cyan.withValues(alpha: 0.3 * pulse)
         ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 20);
       canvas.drawCircle(center, radius + 20 * pulse, outerGlow);
 
@@ -52,7 +51,7 @@ class Player extends SpriteComponent with KnowsGameSize {
         final ringOpacity = 0.6 - (i * 0.15);
         
         final shieldRing = Paint()
-          ..color = Colors.cyan.withOpacity(ringOpacity)
+          ..color = Colors.cyan.withValues(alpha: ringOpacity)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 3.0 - (i * 0.5);
         
@@ -76,7 +75,7 @@ class Player extends SpriteComponent with KnowsGameSize {
     if (gameController.tapRadiusMultiplier > 1.0) {
       // Dış aura - mavi enerji
       final speedAura = Paint()
-        ..color = Colors.blue.withOpacity(0.25 * pulse)
+        ..color = Colors.blue.withValues(alpha: 0.25 * pulse)
         ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 15);
       canvas.drawCircle(center, radius + 25 * pulse, speedAura);
 
@@ -95,7 +94,7 @@ class Player extends SpriteComponent with KnowsGameSize {
 
         // Çizgi kalınlığı merkezden uzaklaştıkça azalıyor
         final linePaint = Paint()
-          ..color = Colors.blue.withOpacity(0.7 - (i % 3) * 0.2)
+          ..color = Colors.blue.withValues(alpha: 0.7 - (i % 3) * 0.2)
           ..strokeWidth = 4.0 - (i % 2) * 1.5
           ..strokeCap = StrokeCap.round;
         canvas.drawLine(Offset(startX, startY), Offset(endX, endY), linePaint);
@@ -106,7 +105,7 @@ class Player extends SpriteComponent with KnowsGameSize {
     if (gameController.scoreMultiplier > 1.0) {
       // Mor aura - güçlü vuruş enerjisi
       final multiHitAura = Paint()
-        ..color = Colors.purple.withOpacity(0.35 * pulse)
+        ..color = Colors.purple.withValues(alpha: 0.35 * pulse)
         ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 18);
       canvas.drawCircle(center, radius + 22 * pulse, multiHitAura);
 
@@ -121,7 +120,7 @@ class Player extends SpriteComponent with KnowsGameSize {
         final crossY = center.dy + crossRadius * sin(angle);
         
         final crossPaint = Paint()
-          ..color = Colors.purple.withOpacity(0.9)
+          ..color = Colors.purple.withValues(alpha: 0.9)
           ..strokeWidth = 3.0
           ..strokeCap = StrokeCap.round;
         
@@ -147,7 +146,7 @@ class Player extends SpriteComponent with KnowsGameSize {
         final particleY = center.dy + particleRadius * sin(angle);
 
         final particlePaint = Paint()
-          ..color = Colors.purple.withOpacity(0.9 * pulse);
+          ..color = Colors.purple.withValues(alpha: 0.9 * pulse);
         canvas.drawCircle(Offset(particleX, particleY), 3 + (pulse * 2), particlePaint);
       }
     }
@@ -156,7 +155,7 @@ class Player extends SpriteComponent with KnowsGameSize {
     if (gameController.freezeActive) {
       // Mavi-beyaz aura - soğuk hissi
       final freezeAura = Paint()
-        ..color = Colors.lightBlue.withOpacity(0.3 * pulse)
+        ..color = Colors.lightBlue.withValues(alpha: 0.3 * pulse)
         ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 18);
       canvas.drawCircle(center, radius + 18 * pulse, freezeAura);
 
@@ -169,7 +168,7 @@ class Player extends SpriteComponent with KnowsGameSize {
         final crystalY = center.dy + crystalRadius * sin(angle);
         
         final crystalPaint = Paint()
-          ..color = Colors.cyan.withOpacity(0.8)
+          ..color = Colors.cyan.withValues(alpha: 0.8)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.5;
         
@@ -192,7 +191,7 @@ class Player extends SpriteComponent with KnowsGameSize {
 
       // Merkezdeki buz pulu efekti
       final snowFlakePaint = Paint()
-        ..color = Colors.white.withOpacity(0.9 * pulse)
+        ..color = Colors.white.withValues(alpha: 0.9 * pulse)
         ..strokeWidth = 2.0;
       
       for (int i = 0; i < 4; i++) {

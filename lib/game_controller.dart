@@ -7,8 +7,7 @@ import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:flame/input.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:smash_the_insect/generated/locale_keys.g.dart';
 
@@ -29,7 +28,7 @@ import 'Components/power_up.dart';
 import 'Components/shop_service.dart';
 
 class GameController extends FlameGame
-    with TapDetector, HasKeyboardHandlerComponents {
+    with TapCallbacks, HasKeyboardHandlerComponents {
   // Oyun durumu
   late GameState gameState;
   late Player player;
@@ -41,6 +40,57 @@ class GameController extends FlameGame
   // Dialog sistemi için
   BuildContext? _context;
   bool _isPaused = false;
+  bool _isGameOverDialogOpen = false;
+  bool _isShowingRewardedAd = false;
+
+  // Güvenli alan boşlukları (çentik/ada). GameScreen her build'de günceller;
+  // render sırasında MediaQuery'ye erişmek yerine bu değer kullanılır.
+  EdgeInsets safePadding = EdgeInsets.zero;
+
+  // Bu turda coin'e çevrilmiş coin sayısı. Ödüllü reklamla devam edilip
+  // oyun tekrar bittiğinde aynı skor ikinci kez coin'e çevrilmesin.
+  int _coinsAwardedThisRun = 0;
+
+  // Her karede yeniden oluşturulmaması için önbelleğe alınan metin stilleri
+  static final TextPaint _bigScoreGlowText = TextPaint(
+    style: TextStyle(
+      fontSize: 150,
+      fontWeight: FontWeight.bold,
+      color: Colors.white.withValues(alpha: 0.08),
+    ),
+  );
+  static final TextPaint _bigScoreText = TextPaint(
+    style: TextStyle(
+      fontSize: 150,
+      fontWeight: FontWeight.bold,
+      color: Colors.white.withValues(alpha: 0.2),
+      letterSpacing: 5,
+    ),
+  );
+  static final TextPaint _levelLabelText = TextPaint(
+    style: TextStyle(
+      color: Colors.white.withValues(alpha: 0.7),
+      fontSize: 9,
+      fontWeight: FontWeight.w600,
+    ),
+  );
+  static final TextPaint _levelValueText = TextPaint(
+    style: const TextStyle(
+      color: Color(0xFF6C5CE7),
+      fontSize: 20,
+      fontWeight: FontWeight.bold,
+      shadows: [
+        Shadow(
+          offset: Offset(0, 1),
+          blurRadius: 3,
+          color: Colors.black45,
+        ),
+      ],
+    ),
+  );
+  static final TextPaint _powerUpEmojiText = TextPaint(
+    style: const TextStyle(fontSize: 32.0 * 0.7),
+  );
 
   // AdMob servisi
   final AdMobService _adMobService = AdMobService();
@@ -155,11 +205,11 @@ class GameController extends FlameGame
   // İki renk arasında interpolation
   Color _interpolateColor(Color start, Color end, double progress) {
     progress = progress.clamp(0.0, 1.0);
-    return Color.fromRGBO(
-      (start.red + (end.red - start.red) * progress).round(),
-      (start.green + (end.green - start.green) * progress).round(),
-      (start.blue + (end.blue - start.blue) * progress).round(),
-      start.opacity,
+    return Color.from(
+      alpha: start.a,
+      red: start.r + (end.r - start.r) * progress,
+      green: start.g + (end.g - start.g) * progress,
+      blue: start.b + (end.b - start.b) * progress,
     );
   }
 
@@ -448,7 +498,9 @@ class GameController extends FlameGame
 
   // Pause dialog gösterme
   void showPauseDialog() {
-    if (_context == null || _isPaused) return;
+    final ctx = _context;
+    if (ctx == null || !ctx.mounted || _isPaused) return;
+    if (gameState != GameState.playing) return;
 
     _isPaused = true;
     pauseEngine();
@@ -457,7 +509,7 @@ class GameController extends FlameGame
     SoundManager.pauseBackgroundMusic();
 
     showDialog(
-      context: _context!,
+      context: ctx,
       barrierDismissible: false,
       builder: (BuildContext context) {
         return Dialog(
@@ -476,12 +528,12 @@ class GameController extends FlameGame
               ),
               borderRadius: BorderRadius.circular(25),
               border: Border.all(
-                color: Colors.white.withOpacity(0.2),
+                color: Colors.white.withValues(alpha: 0.2),
                 width: 2,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.5),
+                  color: Colors.black.withValues(alpha: 0.5),
                   blurRadius: 20,
                   spreadRadius: 5,
                 ),
@@ -497,10 +549,10 @@ class GameController extends FlameGame
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.1),
+                        color: Colors.white.withValues(alpha: 0.1),
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: Colors.white.withOpacity(0.3),
+                          color: Colors.white.withValues(alpha: 0.3),
                           width: 2,
                         ),
                       ),
@@ -552,7 +604,7 @@ class GameController extends FlameGame
                             borderRadius: BorderRadius.circular(20),
                           ),
                           elevation: 8,
-                          shadowColor: const Color(0xFF2ED573).withOpacity(0.5),
+                          shadowColor: const Color(0xFF2ED573).withValues(alpha: 0.5),
                         ),
                       ),
                     ),
@@ -637,13 +689,29 @@ class GameController extends FlameGame
 
   // Oyunu yeniden başlatma
   void restartGame() {
-    _isPaused = false;
+    _resetRunState();
+
+    // Pasta yer değiştirme timer'ını yeniden başlat
+    pastaMoveTimer.stop();
+    pastaMoveTimer.start();
+
+    // Oyun durumunu playing olarak ayarla
+    gameState = GameState.playing;
     resumeEngine();
 
-    // Oyunu yeniden başlatmak için gerekli işlemler
+    // Arka plan müziğini başlat
+    SoundManager.startBackgroundMusic();
+  }
+
+  // Bir oyun turuna ait tüm durumu sıfırlar (yeniden başlat / ana menü).
+  void _resetRunState() {
+    _isPaused = false;
+    _isGameOverDialogOpen = false;
+
     score = 0;
     _displayedScore = 0; // Animasyonlu skor sıfırla
     gameTime = 0.0;
+    _coinsAwardedThisRun = 0;
     player.resetHealth();
 
     // Level'i sıfırla
@@ -658,30 +726,42 @@ class GameController extends FlameGame
     _isLevelAnimating = false;
     _levelAnimationValue = 0.0;
     _levelAnimationCompleted = false;
+    _scoreAnimationValue = 0.0;
 
     // Arka plan rengini ilk renge sıfırla
     _currentBackgroundColor = const Color(0xFF87CEEB);
     _targetBackgroundColor = const Color(0xFF87CEEB);
     _colorTransitionProgress = 1.0;
 
+    // Aktif power-up etkilerini ve sayaçlarını sıfırla; aksi halde önceki
+    // turdaki kalkan/dondurma/2x skor yeni tura taşınıyordu.
+    _clearPowerUpEffects();
+    powerUpManager.clearPowerUps();
+
     // Düşmanları tam olarak temizle
-    for (final enemy in enemyManager.enemies) {
-      enemy.removeFromParent();
-    }
-    enemyManager.enemies.clear();
+    _clearEnemies();
 
     // Player'ı merkeze taşı
     player.updatePosition(size / 2);
+  }
 
-    // Pasta yer değiştirme timer'ını yeniden başlat
-    pastaMoveTimer.stop();
-    pastaMoveTimer.start();
+  void _clearPowerUpEffects() {
+    tapRadiusMultiplier = 1.0;
+    shieldActive = false;
+    freezeActive = false;
+    scoreMultiplier = 1.0;
+    _speedTimer = null;
+    _shieldTimer = null;
+    _freezeTimer = null;
+    _multiHitTimer = null;
+  }
 
-    // Oyun durumunu playing olarak ayarla
-    gameState = GameState.playing;
-
-    // Arka plan müziğini başlat
-    SoundManager.startBackgroundMusic();
+  void _clearEnemies() {
+    for (final enemy in enemyManager.enemies) {
+      enemy.isDead = true;
+      enemy.removeFromParent();
+    }
+    enemyManager.enemies.clear();
   }
 
   // Ses ayarları için getter'lar (artık SoundManager kullanılıyor)
@@ -694,6 +774,8 @@ class GameController extends FlameGame
 
   // Oyun bitişi
   Future<void> _gameOver() async {
+    // Aynı karede birden fazla temas olursa oyun sonu tek sefer işlensin
+    if (gameState == GameState.end) return;
     gameState = GameState.end;
     pauseEngine();
 
@@ -711,8 +793,17 @@ class GameController extends FlameGame
     // High score kaydet
     _saveHighScore();
 
-    // Skoru coin'e çevir
-    await _shopService.convertScoreToCoins(score.toInt());
+    // Skoru coin'e çevir (her 10 skor = 1 coin). Ödüllü reklamla devam
+    // edildiyse yalnızca yeni kazanılan kısım eklenir.
+    final totalCoins = score.toInt() ~/ 10;
+    final newCoins = totalCoins - _coinsAwardedThisRun;
+    if (newCoins > 0) {
+      _coinsAwardedThisRun = totalCoins;
+      await _shopService.addCoins(newCoins);
+    }
+
+    // Bu arada oyuncu ana menüye dönmüş / oyunu yeniden başlatmış olabilir
+    if (gameState != GameState.end) return;
 
     // Interstitial reklamı göster (eğer yüklendiyse)
     if (_adMobService.isInterstitialAdLoaded) {
@@ -750,7 +841,7 @@ class GameController extends FlameGame
 
   // Oyun bitiş dialog'u
   void showGameOverDialog() {
-    if (_context == null) {
+    if (_context == null || _isGameOverDialogOpen) {
       return;
     }
 
@@ -763,12 +854,15 @@ class GameController extends FlameGame
   // Güvenli dialog gösterimi
   void _showDialogSafely() {
     try {
-      if (_context == null) {
+      final ctx = _context;
+      if (ctx == null || !ctx.mounted || _isGameOverDialogOpen) {
         return;
       }
+      if (gameState != GameState.end) return;
 
+      _isGameOverDialogOpen = true;
       showDialog(
-        context: _context!,
+        context: ctx,
         barrierDismissible: false,
         builder: (BuildContext context) {
           return Dialog(
@@ -787,12 +881,12 @@ class GameController extends FlameGame
                 ),
                 borderRadius: BorderRadius.circular(25),
                 border: Border.all(
-                  color: Colors.white.withOpacity(0.2),
+                  color: Colors.white.withValues(alpha: 0.2),
                   width: 2,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.5),
+                    color: Colors.black.withValues(alpha: 0.5),
                     blurRadius: 20,
                     spreadRadius: 5,
                   ),
@@ -808,10 +902,10 @@ class GameController extends FlameGame
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.1),
+                          color: Colors.white.withValues(alpha: 0.1),
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: Colors.white.withOpacity(0.3),
+                            color: Colors.white.withValues(alpha: 0.3),
                             width: 2,
                           ),
                         ),
@@ -858,7 +952,7 @@ class GameController extends FlameGame
                             borderRadius: BorderRadius.circular(20),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFFFFD700).withOpacity(0.4),
+                                color: const Color(0xFFFFD700).withValues(alpha: 0.4),
                                 blurRadius: 15,
                                 spreadRadius: 2,
                               ),
@@ -974,9 +1068,12 @@ class GameController extends FlameGame
             ),
           );
         },
-      );
+      ).whenComplete(() => _isGameOverDialogOpen = false);
     } catch (e) {
-      // Dialog gösterilirken hata oluştu
+      _isGameOverDialogOpen = false;
+      if (kDebugMode) {
+        print('Game over dialog error: $e');
+      }
     }
   }
 
@@ -1036,10 +1133,10 @@ class GameController extends FlameGame
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.1),
+        color: Colors.white.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: Colors.white.withOpacity(0.2),
+          color: Colors.white.withValues(alpha: 0.2),
           width: 1,
         ),
       ),
@@ -1059,7 +1156,7 @@ class GameController extends FlameGame
           Text(
             label,
             style: TextStyle(
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
               fontSize: 11,
               fontWeight: FontWeight.w600,
             ),
@@ -1071,9 +1168,12 @@ class GameController extends FlameGame
 
   // Ödüllü reklam izleme
   void _watchRewardedAd() {
-    _adMobService.showRewardedAd(
+    if (_isShowingRewardedAd) return; // Çift dokunmaya karşı
+
+    var rewardEarned = false;
+    final shown = _adMobService.showRewardedAd(
       onRewarded: (reward) {
-        // Analytics
+        rewardEarned = true;
         _analytics.logCustomEvent(
           eventName: 'rewarded_ad_watched',
           parameters: {
@@ -1083,74 +1183,46 @@ class GameController extends FlameGame
             'reward_type': reward.type,
           },
         );
-
-        // Oyunu devam ettir
-        _continueGameAfterReward();
+      },
+      // Oyun, reklam ekrandan kalktıktan sonra devam etsin. Önceden ödül
+      // anında devam ediliyordu ve reklam hâlâ açıkken böcekler pastaya
+      // saldırmaya başlıyordu.
+      onClosed: () {
+        _isShowingRewardedAd = false;
+        if (rewardEarned) {
+          continueGameAfterReward();
+        }
       },
     );
+    _isShowingRewardedAd = shown;
   }
 
   // Ödül sonrası oyunu devam ettirme
-  void _continueGameAfterReward() {
-    // İlk önce dialog'u kapat
-    if (_context != null) {
-      Navigator.of(_context!).pop();
+  @visibleForTesting
+  void continueGameAfterReward() {
+    if (gameState != GameState.end) return;
+
+    // Oyun sonu dialog'unu kapat
+    final ctx = _context;
+    if (_isGameOverDialogOpen && ctx != null && ctx.mounted) {
+      Navigator.of(ctx).pop();
     }
 
-    // Dialog kapandıktan sonra küçük bir gecikme ekle
-    Future.delayed(const Duration(milliseconds: 300), () {
-      // Oyun durumunu playing yap
-      gameState = GameState.playing;
+    // Pastanın etrafındaki düşmanları temizle; aksi halde devam eder etmez
+    // yeniden hasar alınıyordu.
+    _clearEnemies();
+    player.resetHealth();
+    _isPaused = false;
 
-      // Motoru devam ettir
-      resumeEngine();
-
-      // Müziği başlat
-      SoundManager.startBackgroundMusic();
-
-      // Canı fulle
-      player.currentHealth = 100.0;
-
-      // Pause durumunu sıfırla
-      _isPaused = false;
-    });
+    gameState = GameState.playing;
+    resumeEngine();
+    SoundManager.startBackgroundMusic();
   }
 
   // Ana menüye dönme
   void goToMainMenu() {
-    _isPaused = false;
-    resumeEngine();
-
     // Oyunu sıfırla
-    score = 0;
-    _displayedScore = 0; // Animasyonlu skor sıfırla
-    gameTime = 0.0;
-    player.resetHealth();
-
-    // Level'i sıfırla
-    currentLevel = 1;
-    _previousLevel = 1;
-    enemySpeedMultiplier = 1.0;
-    spawnRateMultiplier = 1.0;
-
-    // Animasyonları sıfırla
-    _isLevelAnimating = false;
-    _levelAnimationValue = 0.0;
-    _levelAnimationCompleted = false;
-
-    // Arka plan rengini ilk renge sıfırla
-    _currentBackgroundColor = const Color(0xFF87CEEB);
-    _targetBackgroundColor = const Color(0xFF87CEEB);
-    _colorTransitionProgress = 1.0;
-
-    // Düşmanları temizle
-    for (final enemy in enemyManager.enemies) {
-      enemy.removeFromParent();
-    }
-    enemyManager.enemies.clear();
-
-    // Player'ı merkeze taşı
-    player.updatePosition(size / 2);
+    _resetRunState();
 
     // Timer'ları durdur
     pastaMoveTimer.stop();
@@ -1162,8 +1234,9 @@ class GameController extends FlameGame
     gameState = GameState.start;
 
     // Ana ekrana dön
-    if (_context != null) {
-      Navigator.of(_context!).pushNamedAndRemoveUntil(
+    final ctx = _context;
+    if (ctx != null && ctx.mounted) {
+      Navigator.of(ctx).pushNamedAndRemoveUntil(
         '/',
         (route) => false,
       );
@@ -1208,9 +1281,6 @@ class GameController extends FlameGame
     // UI'yi render et
     _renderUI(canvas);
 
-    // Düşmanları kontrol et
-    _checkEnemyCollisions();
-
     super.render(canvas);
   }
 
@@ -1226,59 +1296,26 @@ class GameController extends FlameGame
       scale = 1.0 + (pulse * 0.12); // Hafif büyüme/küçülme
     }
 
-    // Glow efekti
-    TextPaint glowText = TextPaint(
-      style: TextStyle(
-        fontSize: 150 * scale,
-        fontWeight: FontWeight.bold,
-        color: Colors.white.withOpacity(0.08),
-      ),
-    );
+    final text = "$_displayedScore";
+
+    canvas.save();
+    canvas.translate(centerX, centerY);
+    canvas.scale(scale);
 
     // Glow arka plan
-    glowText.render(
-      canvas,
-      "$_displayedScore",
-      Vector2(centerX, centerY),
-      anchor: Anchor.center,
-    );
+    _bigScoreGlowText.render(canvas, text, Vector2.zero(), anchor: Anchor.center);
 
     // Ana skor metni - büyük ve yarı saydam
-    TextPaint scoreText = TextPaint(
-      style: TextStyle(
-        fontSize: 150 * scale,
-        fontWeight: FontWeight.bold,
-        color: Colors.white.withOpacity(0.2),
-        letterSpacing: 5,
-      ),
-    );
+    _bigScoreText.render(canvas, text, Vector2.zero(), anchor: Anchor.center);
 
-    scoreText.render(
-      canvas,
-      "$_displayedScore",
-      Vector2(centerX, centerY),
-      anchor: Anchor.center,
-    );
+    canvas.restore();
   }
 
   void _renderUI(Canvas canvas) {
-    // MediaQuery'den safe area padding al
-    double topPadding = 0;
-    double leftPadding = 0;
-    double rightPadding = 0;
-
-    if (_context != null) {
-      try {
-        final mediaQuery = MediaQuery.of(_context!);
-        topPadding = mediaQuery.padding.top;
-        leftPadding = mediaQuery.padding.left;
-        rightPadding = mediaQuery.padding.right;
-      } catch (e) {
-        if (kDebugMode) {
-          print("MediaQuery error: $e");
-        }
-      }
-    }
+    // Güvenli alan boşlukları (GameScreen tarafından güncellenir)
+    final topPadding = safePadding.top;
+    final leftPadding = safePadding.left;
+    final rightPadding = safePadding.right;
 
     // Ekstra güvenlik padding'i
     const safeAreaPadding = 10.0;
@@ -1310,7 +1347,7 @@ class GameController extends FlameGame
 
     // Glassmorphism efekti
     final glassPaint = Paint()
-      ..color = Colors.black.withOpacity(0.4)
+      ..color = Colors.black.withValues(alpha: 0.4)
       ..style = PaintingStyle.fill;
 
     canvas.drawRRect(
@@ -1326,7 +1363,7 @@ class GameController extends FlameGame
 
     // Purple glow border
     final borderPaint = Paint()
-      ..color = const Color(0xFF6C5CE7).withOpacity(glowIntensity)
+      ..color = const Color(0xFF6C5CE7).withValues(alpha: glowIntensity)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
 
@@ -1336,15 +1373,7 @@ class GameController extends FlameGame
     );
 
     // Etiket
-    TextPaint labelText = TextPaint(
-      style: TextStyle(
-        color: Colors.white.withOpacity(0.7),
-        fontSize: 9,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-
-    labelText.render(
+    _levelLabelText.render(
         canvas,
         "LVL",
         Vector2(
@@ -1354,22 +1383,7 @@ class GameController extends FlameGame
         anchor: Anchor.center);
 
     // Level metni
-    TextPaint levelText = TextPaint(
-      style: const TextStyle(
-        color: Color(0xFF6C5CE7),
-        fontSize: 20,
-        fontWeight: FontWeight.bold,
-        shadows: [
-          Shadow(
-            offset: Offset(0, 1),
-            blurRadius: 3,
-            color: Colors.black45,
-          ),
-        ],
-      ),
-    );
-
-    levelText.render(
+    _levelValueText.render(
       canvas,
       "$currentLevel",
       Vector2(x + containerWidth / 2, y + 25),
@@ -1444,31 +1458,26 @@ class GameController extends FlameGame
 
       // Glow efekti (pulse animasyonu)
       final glowPaint = Paint()
-        ..color = (powerUp['color'] as Color).withOpacity(0.3 * pulse)
+        ..color = (powerUp['color'] as Color).withValues(alpha: 0.3 * pulse)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
       canvas.drawCircle(
           Offset(iconX, iconY), iconSize / 2 + 4 * pulse, glowPaint);
 
       // Arka plan daire
       final bgPaint = Paint()
-        ..color = Colors.black.withOpacity(0.5)
+        ..color = Colors.black.withValues(alpha: 0.5)
         ..style = PaintingStyle.fill;
       canvas.drawCircle(Offset(iconX, iconY), iconSize / 2, bgPaint);
 
       // Border (power-up renginde)
       final borderPaint = Paint()
-        ..color = (powerUp['color'] as Color).withOpacity(0.8)
+        ..color = (powerUp['color'] as Color).withValues(alpha: 0.8)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0;
       canvas.drawCircle(Offset(iconX, iconY), iconSize / 2, borderPaint);
 
       // Emoji ikonu
-      final emojiText = TextPaint(
-        style: TextStyle(
-          fontSize: iconSize * 0.7,
-        ),
-      );
-      emojiText.render(
+      _powerUpEmojiText.render(
         canvas,
         powerUp['emoji'] as String,
         Vector2(iconX, iconY),
@@ -1495,7 +1504,7 @@ class GameController extends FlameGame
 
         // Progress ring çiz (dış halka)
         final progressPaint = Paint()
-          ..color = (powerUp['color'] as Color).withOpacity(0.6)
+          ..color = (powerUp['color'] as Color).withValues(alpha: 0.6)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 3.0
           ..strokeCap = StrokeCap.round;
@@ -1520,7 +1529,7 @@ class GameController extends FlameGame
 
     // Glassmorphism buton
     final buttonPaint = Paint()
-      ..color = Colors.black.withOpacity(0.4)
+      ..color = Colors.black.withValues(alpha: 0.4)
       ..style = PaintingStyle.fill;
 
     canvas.drawRRect(
@@ -1530,7 +1539,7 @@ class GameController extends FlameGame
 
     // Subtle border
     final borderPaint = Paint()
-      ..color = Colors.white.withOpacity(0.2)
+      ..color = Colors.white.withValues(alpha: 0.2)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
 
@@ -1541,7 +1550,7 @@ class GameController extends FlameGame
 
     // Pause ikonu - daha ince
     final iconPaint = Paint()
-      ..color = Colors.white.withOpacity(0.9)
+      ..color = Colors.white.withValues(alpha: 0.9)
       ..style = PaintingStyle.fill
       ..strokeWidth = 2;
 
@@ -1583,10 +1592,9 @@ class GameController extends FlameGame
         // Hasar sesi çal
         SoundManager.playDamageSound();
 
-        // Düşmanı hemen kaldır - güvenli şekilde
+        // Düşmanı hemen kaldır (kopya liste üzerinde dönüldüğü için güvenli)
         enemy.removeFromParent();
-        // Liste iteration sırasında değişmemesi için remove işlemini geciktir
-        Future.microtask(() => enemyManager.enemies.remove(enemy));
+        enemyManager.enemies.remove(enemy);
 
         // Kan efekti
         add(BloodEffect(position: enemy.position));
@@ -1668,15 +1676,33 @@ class GameController extends FlameGame
     _multiHitTimer?.update(dt);
 
     super.update(dt);
+
+    // Düşman-pasta temasını oyun döngüsünde kontrol et. Önceden render()
+    // içinde yapılıyordu; oyun duraklatılmışken de hasar alınabiliyor ve
+    // kare hızına bağlı davranıyordu.
+    _checkEnemyCollisions();
+  }
+
+  // Uygulama arka plana geçince oyunu duraklatma menüsüyle beklet. Flame
+  // varsayılan olarak geri dönüşte oyunu hemen devam ettiriyordu.
+  @override
+  void lifecycleStateChange(AppLifecycleState state) {
+    if ((state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden) &&
+        gameState == GameState.playing &&
+        !_isPaused) {
+      showPauseDialog();
+    }
+    super.lifecycleStateChange(state);
   }
 
   @override
-  void onTapDown(TapDownInfo info) {
+  void onTapDown(TapDownEvent event) {
     if (gameState != GameState.playing) {
       return;
     }
 
-    final tapPosition = info.eventPosition.global;
+    final tapPosition = event.canvasPosition;
 
     // Pause butonuna dokunma kontrolü (yeni tasarım)
     if (_isPauseButtonTapped(tapPosition)) {
@@ -1788,19 +1814,8 @@ class GameController extends FlameGame
   }
 
   bool _isPauseButtonTapped(Vector2 tapPosition) {
-    // MediaQuery'den safe area padding al
-    double topPadding = 0;
-    double rightPadding = 0;
-
-    if (_context != null) {
-      try {
-        final mediaQuery = MediaQuery.of(_context!);
-        topPadding = mediaQuery.padding.top;
-        rightPadding = mediaQuery.padding.right;
-      } catch (e) {
-        // MediaQuery error
-      }
-    }
+    final topPadding = safePadding.top;
+    final rightPadding = safePadding.right;
 
     // Ekstra güvenlik padding'i
     const safeAreaPadding = 10.0;
@@ -1872,7 +1887,7 @@ class GameController extends FlameGame
       ..color = Colors.black
       ..style = PaintingStyle.fill;
     final legPaint = Paint()
-      ..color = color.withOpacity(0.9)
+      ..color = color.withValues(alpha: 0.9)
       ..strokeWidth = 3.5 * s * m
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
@@ -1901,7 +1916,7 @@ class GameController extends FlameGame
 
     // Antenler
     final antennaPaint = Paint()
-      ..color = color.withOpacity(0.7)
+      ..color = color.withValues(alpha: 0.7)
       ..strokeWidth = 2.0 * s * m
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
@@ -1966,7 +1981,7 @@ class GameController extends FlameGame
       ..color = Colors.red
       ..style = PaintingStyle.fill;
     final legPaint = Paint()
-      ..color = color.withOpacity(0.9)
+      ..color = color.withValues(alpha: 0.9)
       ..strokeWidth = 3.5 * s * m
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
@@ -1977,7 +1992,7 @@ class GameController extends FlameGame
 
     // Gövde üzerinde desen (opsiyonel)
     final patternPaint = Paint()
-      ..color = color.withOpacity(0.4)
+      ..color = color.withValues(alpha: 0.4)
       ..style = PaintingStyle.fill;
     canvas.drawCircle(Offset(cx, cy), 35 * s * m, patternPaint);
 
@@ -2031,17 +2046,17 @@ class GameController extends FlameGame
       ..color = Colors.black
       ..style = PaintingStyle.fill;
     final legPaint = Paint()
-      ..color = color.withOpacity(0.9)
+      ..color = color.withValues(alpha: 0.9)
       ..strokeWidth = 3.0 * s * m
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
     final antennaPaint = Paint()
-      ..color = color.withOpacity(0.7)
+      ..color = color.withValues(alpha: 0.7)
       ..strokeWidth = 2.5 * s * m
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
     final segmentPaint = Paint()
-      ..color = Colors.black.withOpacity(0.2)
+      ..color = Colors.black.withValues(alpha: 0.2)
       ..strokeWidth = 1.5 * s * m
       ..style = PaintingStyle.stroke;
 
@@ -2104,7 +2119,7 @@ class GameController extends FlameGame
 
     // Gövde üzerinde çizgiler (hamam böceği deseni)
     final linePaint = Paint()
-      ..color = color.withOpacity(0.4)
+      ..color = color.withValues(alpha: 0.4)
       ..strokeWidth = 1.0 * s * m
       ..style = PaintingStyle.stroke;
     for (int i = 0; i < 3; i++) {
@@ -2201,15 +2216,15 @@ class GameController extends FlameGame
       ..color = Colors.black
       ..style = PaintingStyle.fill;
     final legPaint = Paint()
-      ..color = color.withOpacity(0.9)
+      ..color = color.withValues(alpha: 0.9)
       ..strokeWidth = 3.5 * s * m
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
     final wingPaint = Paint()
-      ..color = color.withOpacity(0.2)
+      ..color = color.withValues(alpha: 0.2)
       ..style = PaintingStyle.fill;
     final wingDetailPaint = Paint()
-      ..color = Colors.black.withOpacity(0.15)
+      ..color = Colors.black.withValues(alpha: 0.15)
       ..strokeWidth = 1.0 * s * m
       ..style = PaintingStyle.stroke;
 
@@ -2219,7 +2234,7 @@ class GameController extends FlameGame
 
     // Gövde üzerinde desen (böcek gibi)
     final patternPaint = Paint()
-      ..color = color.withOpacity(0.3)
+      ..color = color.withValues(alpha: 0.3)
       ..style = PaintingStyle.fill;
     canvas.drawOval(
       Rect.fromCenter(
@@ -2231,7 +2246,7 @@ class GameController extends FlameGame
 
     // Gövde üzerinde çizgiler
     final linePaint = Paint()
-      ..color = Colors.black.withOpacity(0.2)
+      ..color = Colors.black.withValues(alpha: 0.2)
       ..strokeWidth = 1.5 * s * m
       ..style = PaintingStyle.stroke;
     canvas.drawLine(
@@ -2280,7 +2295,7 @@ class GameController extends FlameGame
 
     // Kanat üzerinde damarlar
     final veinPaint = Paint()
-      ..color = Colors.black.withOpacity(0.25)
+      ..color = Colors.black.withValues(alpha: 0.25)
       ..strokeWidth = 1.0 * s * m
       ..style = PaintingStyle.stroke;
     for (int i = 0; i < 3; i++) {
@@ -2294,7 +2309,7 @@ class GameController extends FlameGame
 
     // Kanat kenarlığı
     final wingBorderPaint = Paint()
-      ..color = Colors.black.withOpacity(0.4)
+      ..color = Colors.black.withValues(alpha: 0.4)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0 * s * m;
     canvas.drawOval(
@@ -2324,7 +2339,7 @@ class GameController extends FlameGame
 
     // Antenler (kısa)
     final antennaPaint = Paint()
-      ..color = color.withOpacity(0.8)
+      ..color = color.withValues(alpha: 0.8)
       ..strokeWidth = 2.0 * s * m
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
@@ -2382,12 +2397,12 @@ class GameController extends FlameGame
       ..color = Colors.black
       ..style = PaintingStyle.fill;
     final legPaint = Paint()
-      ..color = color.withOpacity(0.85)
+      ..color = color.withValues(alpha: 0.85)
       ..strokeWidth = 2.5 * s * m
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
     final wingPaint = Paint()
-      ..color = Colors.white.withOpacity(0.5)
+      ..color = Colors.white.withValues(alpha: 0.5)
       ..style = PaintingStyle.fill;
     final stingerPaint = Paint()
       ..color = Colors.black
@@ -2459,7 +2474,7 @@ class GameController extends FlameGame
 
     // Kanat kenarlığı
     final wingBorderPaint = Paint()
-      ..color = Colors.black.withOpacity(0.2)
+      ..color = Colors.black.withValues(alpha: 0.2)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0 * s * m;
     canvas.drawOval(
@@ -2524,7 +2539,7 @@ class GameController extends FlameGame
       ..color = Colors.red
       ..style = PaintingStyle.fill;
     final legPaint = Paint()
-      ..color = color.withOpacity(0.9)
+      ..color = color.withValues(alpha: 0.9)
       ..strokeWidth = 3.2 * s * m
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;

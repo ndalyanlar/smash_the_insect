@@ -1,6 +1,6 @@
 import 'dart:math';
 import 'package:flame/components.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ExplosionEffect extends PositionComponent {
   final Vector2 _startPosition;
@@ -68,10 +68,10 @@ class _ExplosionParticle {
 
     // Güvenli şekilde opacity ayarla
     try {
-      _paint.color = _originalColor.withOpacity(alpha);
+      _paint.color = _originalColor.withValues(alpha: alpha);
     } catch (e) {
       // Hata durumunda tamamen şeffaf yap
-      _paint.color = _originalColor.withOpacity(0.0);
+      _paint.color = _originalColor.withValues(alpha: 0.0);
     }
 
     return _currentLife >= lifeTime;
@@ -79,7 +79,7 @@ class _ExplosionParticle {
 
   void render(Canvas canvas) {
     // Sadece görünür parçacıkları çiz
-    if (_paint.color.opacity > 0) {
+    if (_paint.color.a > 0) {
       canvas.drawCircle(position.toOffset(), 3.0, _paint);
     }
   }
